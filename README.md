@@ -33,10 +33,22 @@ Together, these problems can send a client the wrong date:
 
 Not everything needs fixing. The [decision log](before/DECISIONS.md) is short, current and explains the reasons. The [`shoot-brief`](before/.claude/skills/shoot-brief/SKILL.md) skill does one job and stops when information is missing. I would leave both alone.
 
+## Run the check
+
+A small script finds problems 1, 3 and 4 and shows the file and line for each. Problem 2 needs a person: two skills can look fine one by one and still contradict each other.
+
+You need Node.js 22.18 or newer. There is nothing to install.
+
+```bash
+node check/check.ts before
+```
+
+The script is written for this studio. It is an example, not a general tool.
+
 ## Status
 
 - [x] `before/`: the setup with problems
-- [ ] a check script that finds problems 1, 3 and 4
+- [x] a check script that finds problems 1, 3 and 4
 - [ ] `after/`: the same setup with the fixes
 - [ ] `REVIEW.md`: the full review, with reasons and the order of fixes
 
