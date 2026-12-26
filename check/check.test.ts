@@ -1,22 +1,24 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { buildStatus } from "../after/build-status.ts";
 import { checkDates, checkInstructionSize, checkPermissions, checkSetup } from "./check.ts";
 
 const BEFORE = join(import.meta.dirname, "../before");
+const AFTER = join(import.meta.dirname, "../after");
 const SCRIPT = join(import.meta.dirname, "check.ts");
 
 const SERUM = "projects/fern-serum-launch.md";
 const SETTINGS = ".claude/settings.json";
 
 // Tests change a temporary copy, never the example itself.
-function copySetup(t: TestContext): string {
+function copySetup(t: TestContext, source = BEFORE): string {
   const root = mkdtempSync(join(tmpdir(), "setup-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  cpSync(BEFORE, root, { recursive: true });
+  cpSync(source, root, { recursive: true });
   return root;
 }
 
@@ -133,4 +135,50 @@ test("exit codes: 1 for problems, 0 for a clean setup, 2 when it cannot check", 
   assert.equal(run(join(root, "missing")).status, 2);
   replace(root, "STATUS.md", "| Due |", "| Deadline |");
   assert.equal(run(root).status, 2);
+});
+
+test("the script also runs when the folder is opened through a link", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "link-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const link = join(folder, "repo");
+  symlinkSync(join(import.meta.dirname, ".."), link);
+
+  const result = spawnSync(process.execPath, [join(link, "check/check.ts"), BEFORE], { encoding: "utf8" });
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /4 findings/);
+});
+
+test("after/ is clean", () => {
+  assert.deepEqual(checkSetup(AFTER), []);
+});
+
+test("after/: STATUS.md is exactly what the build script writes", () => {
+  assert.equal(readFileSync(join(AFTER, "STATUS.md"), "utf8"), buildStatus(AFTER));
+});
+
+test("after/: a new date in the project file reaches the status page after a build", (t) => {
+  const root = copySetup(t, AFTER);
+  replace(root, SERUM, "due: 2026-11-27", "due: 2026-11-24");
+  assert.equal(checkDates(root).length, 1);
+
+  const build = spawnSync(process.execPath, [join(root, "build-status.ts")], { encoding: "utf8" });
+  assert.equal(build.status, 0, build.stderr);
+  assert.deepEqual(checkDates(root), []);
+});
+
+test("after/: finished projects leave the status page", (t) => {
+  const root = copySetup(t, AFTER);
+  replace(root, SERUM, "stage: editing", "stage: done");
+  assert.ok(!buildStatus(root).includes(SERUM));
+});
+
+test("after/: an incomplete project file stops the build and keeps the old page", (t) => {
+  const root = copySetup(t, AFTER);
+  const page = readFileSync(join(root, "STATUS.md"), "utf8");
+  replace(root, SERUM, "due: 2026-11-27", "due: next Friday");
+
+  const build = spawnSync(process.execPath, [join(root, "build-status.ts")], { encoding: "utf8" });
+  assert.equal(build.status, 1);
+  assert.match(build.stderr, /fern-serum-launch\.md: "next Friday" is not a date/);
+  assert.equal(readFileSync(join(root, "STATUS.md"), "utf8"), page);
 });

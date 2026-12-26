@@ -2,7 +2,7 @@
 // Usage: node check/check.ts <folder>
 // Exit code: 0 - clean, 1 - problems found, 2 - the folder could not be checked.
 
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 
 export type Finding = {
@@ -179,4 +179,5 @@ function main(): void {
   }
 }
 
-if (process.argv[1] === import.meta.filename) main();
+// Runs only when started directly. The real path matters when the folder is opened through a link.
+if (process.argv[1] && realpathSync(process.argv[1]) === import.meta.filename) main();
