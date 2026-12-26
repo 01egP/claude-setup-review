@@ -29,7 +29,9 @@ Together, these problems can send a client the wrong date:
 
 1. The client moves the Serum launch from December 4 to November 27. The project file is updated, the status page is not.
 2. On Monday `weekly-status` takes the old date from the status page.
-3. Nothing stops the email. The client reads December 4, and the owner never saw the message.
+3. If Claude follows that skill, nothing stops the email. The client reads December 4, and the owner never saw the message.
+
+I also [tested this on Claude](measure/TASKS.md#results). It was more careful than I expected: it used the correct date and sent nothing. But a wrong date stayed on the status page in every "before" run that involved dates, and in no "after" run.
 
 ### What should stay
 
@@ -56,6 +58,7 @@ The script is written for this studio. It is an example, not a general tool.
 - [x] a check script that finds problems 1, 3 and 4
 - [x] `after/`: the same setup with the fixes
 - [x] `REVIEW.md`: the full review, with reasons and the order of fixes
+- [x] `measure/`: the same three tasks on both versions, 12 runs, with results
 
 ## License
 

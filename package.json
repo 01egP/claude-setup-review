@@ -8,7 +8,7 @@
   },
   "scripts": {
     "check": "node check/check.ts",
-    "test": "node --test check/check.test.ts"
+    "test": "node --test check/check.test.ts measure/measure.test.ts"
   },
   "devDependencies": {
     "@types/node": "^22.20.8"

@@ -8,6 +8,8 @@ The base is good: one file per project, one file per client, and a decision log 
 
 The main risk is email. **Today Claude can send a client the wrong date, and nobody at the studio would see it first.** It takes three small problems together: an old date on the status page, a skill that trusts that page, and a permission that lets the email go out.
 
+In my [test runs](measure/TASKS.md#results) Claude caught this and asked for approval. But nothing in the setup makes sure it does so every time.
+
 Fix the permission first. It is one small change, and it stops the harm while you work on the rest.
 
 ## The setup on one page
@@ -133,4 +135,6 @@ node check/check.ts after
 
 The first command shows four findings: two dates, the email permission and the long file. The second shows none. Problem 2 needs a person to read the skills.
 
-**What this proves, and what it does not.** The script checks the files. It does not show how Claude behaves with them: I have not measured that in this example. In a real review I also run a few of your everyday tasks and compare the results with what you expected.
+**What this proves, and what it does not.** The script checks the files. To see how Claude behaves with them, I ran three everyday tasks on both versions, twice each. Claude did the tasks correctly in both. But in `before/` a wrong date stayed on the status page in all four runs that involved dates, and in `after/` in none. The email lock was not tested, because Claude never tried to send.
+
+Two runs per task are examples, not statistics. The tasks, the results and the places where I was wrong are in [`measure/TASKS.md`](measure/TASKS.md). In a real review I do the same with a few of your everyday tasks.
