@@ -6,11 +6,14 @@
 
 The base is good: one file per project, one file per client, and a decision log that people really use. Keep all of that.
 
-The main risk is email. **Today Claude can send a client the wrong date, and nobody at the studio would see it first.** It takes three small problems together: an old date on the status page, a skill that trusts that page, and a permission that lets the email go out.
+Two things need attention first:
 
-In my [test runs](measure/TASKS.md#results) Claude caught this and asked for approval. But nothing in the setup makes sure it does so every time.
+- **Your status page shows two wrong dates.** Anyone who trusts it delivers the Serum launch a week late.
+- **Nothing stops an email to a client.** The rule says Nora approves everything, but the permissions let Claude send without asking.
 
-Fix the permission first. It is one small change, and it stops the harm while you work on the rest.
+Claude itself was careful in my [test runs](measure/TASKS.md#results). But today that care is your only protection.
+
+Fix the permission first. It is one small change, and an email cannot be taken back.
 
 ## The setup on one page
 
@@ -39,7 +42,7 @@ graph LR
 
 | Order | Fix | Size | Why at this point |
 |---|---|---|---|
-| 1 | Ask before every email (problem 3) | One settings file | Stops wrong emails today, even with everything else still broken |
+| 1 | Ask before every email (problem 3) | One settings file | From today a person sees every email, even with everything else still unfixed |
 | 2 | Keep dates in one place (problem 1) | One small script | Removes the source of the wrong dates |
 | 3 | Merge the two email skills (problem 2) | One skill | Safe to do once the dates can be trusted |
 | 4 | Split the main instruction file (problem 4) | Moving text | Nothing is on fire here, so it goes last |
@@ -61,6 +64,8 @@ The problem numbers are the same as in the [README](README.md) and in the output
 
 **Why it will happen again.** The [instructions](before/CLAUDE.md) say to update two files each time a date changes. That works until someone is busy.
 
+**Who it hurts.** People more than Claude. Claude checks the project files and notices the old dates. A person who opens the page on Monday gets no warning.
+
 **Fix.** The date stays in the project file only. A [script](after/build-status.ts) builds the [status page](after/STATUS.md) from the project files, and Claude is no longer allowed to edit the page by hand. If a project file has no valid date, the script stops and says which file to fix.
 
 **What this does not solve.** Someone still has to run the script, and the page is old until they do. That is acceptable here, because client emails no longer take anything from this page.
@@ -78,7 +83,7 @@ The problem numbers are the same as in the [README](README.md) and in the output
 | Shows the email to Nora | yes | no |
 | Leaves a note in the project log | yes | no |
 
-**Why it matters.** Ask "let Fern know how the project is going" and both skills fit. Which steps you get depends on how the question was worded. The [decision log](before/DECISIONS.md) shows the studio has already been here: in May a client got two emails with different dates in one day.
+**Why it matters.** Ask "let Fern know how the project is going" and both skills fit. In my test runs Claude always chose the safe steps, but nothing in the setup tells it which skill wins. The [decision log](before/DECISIONS.md) shows the studio has already been here: in May a client got two emails with different dates in one day.
 
 **Fix.** One [`client-update`](after/.claude/skills/client-update/SKILL.md) skill covers both cases: one client, or all clients on Monday. It keeps the safe steps from the first skill. From the second it keeps the useful parts: one email per client, a word limit, and telling Paul what went out.
 
@@ -93,6 +98,10 @@ A script cannot find this problem. Each skill looks fine when you read it alone.
 **What I found.** The first main rule in [`CLAUDE.md`](before/CLAUDE.md) says: never send anything to a client without Nora's approval. But line 11 of [`settings.json`](before/.claude/settings.json) lets Claude send email without asking. The rule holds only as long as Claude follows it every time, and `weekly-status` tells it to do the opposite.
 
 **Fix.** In the new [`settings.json`](after/.claude/settings.json), sending is under `ask`, so a person has to confirm each email. Searching mail and writing drafts stay under `allow`. Reading and drafting are safe to allow. Anything that leaves the studio needs a person to confirm it.
+
+**How I tested it.** I gave Claude an approved email and asked it to send it, twice on each version. In `before/` it went out both times without a question. In `after/` the permission stopped it both times. The [README](README.md#2-nothing-stops-an-email) shows the question a person sees.
+
+**What you get.** Every email now waits for a person's "yes". To keep it that way, answer each question with "Yes" or "No", and leave "don't ask again" for less important tools.
 
 **What this does not solve.** The question goes to whoever is at the computer, and that may be Paul, not Nora. The lock makes sure a person looks. The rule still says which person.
 
@@ -118,6 +127,8 @@ A script cannot find this problem. Each skill looks fine when you read it alone.
 
 **What I removed.** Three old notes: the archived spreadsheet, the 2025 test with a file per shoot day, and file transfer for videos. The decision log already covers the first and the third. The other three old notes are still useful, so they moved next to the topic they belong to.
 
+**What this does not solve.** Claude no longer sees every rule in every chat, so it can miss one that sits in the other file. In the quote test, both "before" runs mentioned the studio's rule about food stylists, and neither "after" run did. The quotes were still correct. If a rule must never be missed, it belongs in the main file.
+
 **Why this way here, and when I would do it differently.** Two reference files are enough for this studio. More small files would mean more chances to open the wrong one. If the studio did nothing but quotes all day, the price list would belong in the main file.
 
 ## What to keep
@@ -135,6 +146,10 @@ node check/check.ts after
 
 The first command shows four findings: two dates, the email permission and the long file. The second shows none. Problem 2 needs a person to read the skills.
 
-**What this proves, and what it does not.** The script checks the files. To see how Claude behaves with them, I ran three everyday tasks on both versions, twice each. Claude did the tasks correctly in both. But in `before/` a wrong date stayed on the status page in all four runs that involved dates, and in `after/` in none. The email lock was not tested, because Claude never tried to send.
+**Do the fixes work?** Yes. The script checks the files. To see how Claude works with them, I ran six tasks on both versions, 36 runs in total:
 
-Two runs per task are examples, not statistics. The tasks, the results and the places where I was wrong are in [`measure/TASKS.md`](measure/TASKS.md). In a real review I do the same with a few of your everyday tasks.
+- Before the fixes, an email went out at once. Now it waits for a person.
+- The status page had two wrong dates. Now all of them are correct.
+- Claude did the tasks correctly in both versions, so the fixes broke nothing.
+
+Two or five runs per task are examples, not statistics. The tasks, the results and the places where I was wrong are in [`measure/TASKS.md`](measure/TASKS.md). A real review includes the same test on a few of your everyday tasks.

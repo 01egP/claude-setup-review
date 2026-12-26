@@ -6,7 +6,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { findRunProblem, planRuns, readSteps, readTasks, runTask } from "./run.ts";
+import { findRunProblem, openTask, planRuns, readSteps, readTasks, runTask } from "./run.ts";
 
 const MAIL_STUB = join(import.meta.dirname, "mail-stub.ts");
 const TASKS = readFileSync(join(import.meta.dirname, "TASKS.md"), "utf8");
@@ -24,15 +24,35 @@ const result = (extra = {}) => ({
   type: "result", subtype: "success", is_error: false, result: "All done.", num_turns: 1, duration_ms: 1000, ...extra,
 });
 
-test("TASKS.md has three tasks, and they make 12 different runs", () => {
+test("TASKS.md has six tasks, and they make 36 different runs", () => {
   const prompts = readTasks(TASKS);
-  assert.equal(prompts.length, 3);
-  for (const prompt of prompts) assert.match(prompt, /^Today is Tuesday, November 17, 2026\. /);
+  assert.equal(prompts.length, 6);
+  for (const prompt of prompts) assert.match(prompt, /^Today is (Monday, November 16|Tuesday, November 17), 2026\. /);
 
   const runs = planRuns(prompts);
-  assert.equal(new Set(runs.map((r) => r.id)).size, 12);
+  assert.equal(new Set(runs.map((r) => r.id)).size, 36);
   assert.deepEqual(runs.slice(0, 2).map((r) => r.id), ["1-before-1", "1-after-1"]);
-  assert.deepEqual(runs.slice(6, 8).map((r) => r.id), ["1-after-2", "1-before-2"]);
+  assert.deepEqual(runs.slice(12, 14).map((r) => r.id), ["1-after-2", "1-before-2"]);
+  const perTask = [1, 2, 3, 4, 5, 6].map((n) => runs.filter((r) => r.id.startsWith(`${n}-before-`)).length);
+  assert.deepEqual(perTask, [2, 2, 2, 5, 5, 2]);
+});
+
+test("--open passes the task to a normal window and leaves nothing behind", (t) => {
+  const folder = tempFolder(t);
+  const claude = join(folder, "fake-claude.mjs");
+  const seen = join(folder, "seen.json");
+  writeFileSync(claude, `#!${process.execPath}
+import { writeFileSync } from "node:fs";
+writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd() }));
+`);
+  chmodSync(claude, 0o755);
+  openTask({ id: "6-after-1", prompt: "Send it.", setup: "after" }, { model: "fake", claude });
+
+  const { args, cwd } = JSON.parse(readFileSync(seen, "utf8"));
+  assert.equal(args[0], "Send it.");
+  for (const flag of ["--print", "--permission-prompts", "--no-session-persistence"]) assert.ok(!args.includes(flag), flag);
+  assert.ok(args.includes("--strict-mcp-config"));
+  assert.ok(!existsSync(cwd));
 });
 
 test("the mail stand-in has the tools named in the settings and writes emails to a file", (t) => {

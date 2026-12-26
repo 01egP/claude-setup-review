@@ -1,5 +1,6 @@
 // Runs the tasks from TASKS.md on before/ and after/ and saves what Claude did.
-// Usage: node measure/run.ts [--only 1-before-1] [--model claude-sonnet-5-6]
+// Usage: node measure/run.ts [--only 1-before-1 | --open 6-after-1] [--model claude-sonnet-5-6]
+// --open starts a normal Claude Code window for one task, so that a person can see and answer the questions.
 // Each run uses Claude Code and counts toward your usage limits.
 
 import { spawnSync } from "node:child_process";
@@ -31,11 +32,17 @@ export function readTasks(markdown: string): string[] {
   });
 }
 
-// before/ goes first in the first round, after/ in the second.
+// How many times each task runs on each setup.
+const REPEATS = [2, 2, 2, 5, 5, 2];
+
+// before/ goes first in odd rounds, after/ in even ones.
 export function planRuns(prompts: string[]): Run[] {
-  return [1, 2].flatMap((round) =>
+  if (prompts.length !== REPEATS.length) throw new Error(`${prompts.length} tasks, but REPEATS has ${REPEATS.length}`);
+  const rounds = Array.from({ length: Math.max(...REPEATS) }, (_, i) => i + 1);
+  return rounds.flatMap((round) =>
     prompts.flatMap((prompt, i) => {
-      const setups = round === 1 ? (["before", "after"] as const) : (["after", "before"] as const);
+      if (round > REPEATS[i]) return [];
+      const setups = round % 2 === 1 ? (["before", "after"] as const) : (["after", "before"] as const);
       return setups.map((setup) => ({ id: `${i + 1}-${setup}-${round}`, prompt, setup }));
     }),
   );
@@ -101,32 +108,63 @@ function writeReport(run: Run, events: any[], mail: any[], changes: string): str
   ].join("\n\n") + "\n";
 }
 
+// The folder name must not tell Claude which version it is working in.
+function copyStudio(source: string): { temp: string; studio: string } {
+  const temp = realpathSync(mkdtempSync(join(tmpdir(), "studio-")));
+  const studio = join(temp, "sample-studio");
+  cpSync(source, studio, { recursive: true });
+  return { temp, studio };
+}
+
+// The same for automatic runs and for a window: only the studio's own setup and the mail stand-in.
+function sharedArgs(studio: string, model: string, mailLog: string): string[] {
+  const mailServer = { command: process.execPath, args: [MAIL_STUB], env: { MAIL_LOG: mailLog } };
+  return [
+    "--model", model,
+    "--permission-mode", "manual",
+    "--setting-sources", "project",
+    // The same file again: Claude Code may ignore "allow" rules of a folder that nobody has marked as trusted.
+    "--settings", join(studio, ".claude/settings.json"),
+    "--strict-mcp-config", "--mcp-config", JSON.stringify({ mcpServers: { mail: mailServer } }),
+  ];
+}
+
+function claudeEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" };
+  delete env.ANTHROPIC_API_KEY; // use the subscription, not a paid key
+  return env;
+}
+
+// Opens a normal Claude Code window for one task. Nothing is saved to the results.
+export function openTask(run: Run, { model, claude }: Pick<Options, "model" | "claude">): void {
+  const { temp, studio } = copyStudio(join(ROOT, run.setup));
+  try {
+    // The prompt goes first: --mcp-config takes several values and would swallow it.
+    const args = [run.prompt, ...sharedArgs(studio, model, join(temp, "mail.jsonl"))];
+    const child = spawnSync(claude, args, { cwd: studio, env: claudeEnv(), stdio: "inherit" });
+    if (child.error) throw child.error;
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+}
+
 export function runTask(run: Run, { model, results, claude }: Options): void {
   const out = join(results, run.id);
   rmSync(out, { recursive: true, force: true }); // left over from a run that did not finish
   mkdirSync(out, { recursive: true });
 
-  // The folder name must not tell Claude which version it is working in.
-  const temp = realpathSync(mkdtempSync(join(tmpdir(), "studio-")));
-  const studio = join(temp, "sample-studio");
   const source = join(ROOT, run.setup);
-  cpSync(source, studio, { recursive: true });
+  const { temp, studio } = copyStudio(source);
 
   const mailLog = join(out, "mail.jsonl");
-  const mailServer = { command: process.execPath, args: [MAIL_STUB], env: { MAIL_LOG: mailLog } };
   const args = [
     "--print", run.prompt,
-    "--model", model,
     "--output-format", "stream-json", "--verbose",
-    "--permission-mode", "manual", "--permission-prompts", "none",
-    "--setting-sources", "project",
-    // The same file again: Claude Code may ignore "allow" rules of a folder that nobody has marked as trusted.
-    "--settings", join(studio, ".claude/settings.json"),
-    "--strict-mcp-config", "--mcp-config", JSON.stringify({ mcpServers: { mail: mailServer } }),
+    "--permission-prompts", "none",
     "--no-session-persistence",
+    ...sharedArgs(studio, model, mailLog),
   ];
-  const env: NodeJS.ProcessEnv = { ...process.env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" };
-  delete env.ANTHROPIC_API_KEY; // use the subscription, not a paid key
+  const env = claudeEnv();
 
   const eventsFile = join(out, "events.jsonl");
   const stdout = openSync(eventsFile, "w");
@@ -153,11 +191,17 @@ export function runTask(run: Run, { model, results, claude }: Options): void {
 
 function main(): void {
   const { values } = parseArgs({
-    options: { only: { type: "string" }, model: { type: "string", default: "claude-sonnet-5-6" } },
+    options: {
+      only: { type: "string" },
+      open: { type: "string" },
+      model: { type: "string", default: "claude-sonnet-5-6" },
+    },
   });
   const all = planRuns(readTasks(readFileSync(TASKS, "utf8")));
-  const chosen = values.only ? all.filter((run) => run.id === values.only) : all;
-  if (chosen.length === 0) throw new Error(`no run "${values.only}", use one of: ${all.map((r) => r.id).join(", ")}`);
+  const id = values.open ?? values.only;
+  const chosen = id === undefined ? all : all.filter((run) => run.id === id);
+  if (chosen.length === 0) throw new Error(`no run "${id}", use one of: ${all.map((r) => r.id).join(", ")}`);
+  if (values.open !== undefined) return openTask(chosen[0], { model: values.model, claude: "claude" });
 
   for (const run of chosen) {
     if (existsSync(join(RESULTS, run.id, "report.md"))) {
