@@ -6,11 +6,14 @@
 
 Many small teams run part of their business on Claude: instructions, skills, permissions, project files. After a few months some of it works well, and some of it quietly breaks.
 
-This repository is an example of a review I do for such setups: what to keep, what to fix, what to rebuild, and in which order. The setup belongs to a made-up photo and video studio of four people.
+This is not a tool to install. It is an example of my work: how I review a Claude setup, and what it looks like after the fixes. The setup belongs to a made-up photo and video studio of four people.
 
-Start with the report: [`REVIEW.md`](REVIEW.md). The fixed setup is in [`after/`](after).
+**Does this sound familiar?** I can review your setup and fix the problems. Write to me on [Upwork](https://www.upwork.com/freelancers/~01d1ba81e12f0554d5).
 
-**Want this for your own setup?** See [what you get](#does-your-setup-have-the-same-problems) at the end.
+What you can see here:
+
+- **[The report](REVIEW.md)**: an example of what you get. It says what to keep, what to fix, what to rebuild, and in which order.
+- **The details**: the studio's files [before](before) and [after](after) the fixes.
 
 I run my own projects on a private Claude-based system: written rules, skills, a decision log and check scripts. I use it in my everyday work, so I can't publish it. This repository shows the same ideas on a fictional studio.
 
